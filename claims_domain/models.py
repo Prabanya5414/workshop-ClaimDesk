@@ -33,13 +33,6 @@ class Claim(BaseModel):
     total_amount: Decimal = Field(gt=0)
     status: str = "DRAFT"   
 
-class ExpenseLine(BaseModel):
-    expense_id: int = Field(gt=0)
-    claim_id: int = Field(gt=0)
-    category: str
-    description: str
-    amount: Decimal = Field(gt=0)
-
 class Receipt(BaseModel):
     receipt_id: int = Field(gt=0)
     expense_id: int = Field(gt=0)

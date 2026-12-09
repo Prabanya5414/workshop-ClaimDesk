@@ -1,0 +1,17 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_application_starts():
+    response = client.get("/")
+
+    assert response.status_code == 200
+
+
+def test_swagger_docs_available():
+    response = client.get("/docs")
+
+    assert response.status_code == 200
