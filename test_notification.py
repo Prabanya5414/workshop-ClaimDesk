@@ -1,28 +1,14 @@
 import asyncio
 
-from app.services.notification_service import (
-    create_notification,
-    notification_subscribers
-)
+from claims_domain.notifier import send_notification
 
 
 async def main():
-    recipient = "employee@example.com"
-
-    queue = asyncio.Queue()
-
-    notification_subscribers[recipient] = {queue}
-
-    await create_notification(
-        recipient=recipient,
-        message="Your claim has been approved!",
-        claim_id=1
+    result = await send_notification(
+        "employee@example.com",
+        "Your claim has been approved.",
     )
-
-    received_notification = await queue.get()
-
-    print("\nSSE notification received:")
-    print(received_notification)
+    print("Notification delivered:", result)
 
 
 asyncio.run(main())

@@ -27,7 +27,36 @@ try:
         claim_id=1001,
         employee_id=101,
         manager_id=201,
-        total_amount=Decimal("28000.00")
+        expenses=[
+            ExpenseLine(
+                expense_id=501,
+                claim_id=1001,
+                category="Travel",
+                description="Train ticket",
+                amount=Decimal("10000.00")
+            ),
+            ExpenseLine(
+                expense_id=502,
+                claim_id=1001,
+                category="Accommodation",
+                description="Hotel",
+                amount=Decimal("10000.00")
+            ),
+            ExpenseLine(
+                expense_id=503,
+                claim_id=1001,
+                category="Office Supplies",
+                description="Office materials",
+                amount=Decimal("5000.00")
+            ),
+            ExpenseLine(
+                expense_id=504,
+                claim_id=1001,
+                category="Food",
+                description="Meals",
+                amount=Decimal("3000.00")
+            ),
+        ]
     )
     
     expense = ExpenseLine(
@@ -45,13 +74,6 @@ try:
         file_hash="abc123xyz"
     )
 
-    expense = ExpenseLine(
-        expense_id=501,
-        claim_id=1001,
-        category="Travel",
-        description="Train ticket",
-        amount=Decimal("18000.00")
-    )
     print("Employee:", employee)
     print("Manager:", manager)
     print("Finance:", finance)

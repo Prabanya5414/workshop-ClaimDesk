@@ -1,0 +1,121 @@
+<a class="back-link" [routerLink]="id ? ['/claims', id] : ['/claims']"
+  ><app-icon name="back" />{{ id ? 'Back to claim' : 'Back to claims' }}</a
+>
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">LET'S GET THE DETAILS RIGHT</div>
+    <h1>{{ id ? 'Edit claim' : 'New claim' }}</h1>
+    <p>Add your expenses. We’ll take care of the total.</p>
+  </div>
+  <span class="role-pill">{{ id ? 'Editing expenses' : 'Save as draft' }}</span>
+</div>
+@if (error()) {
+  <div class="error-banner" role="alert">{{ error() }}</div>
+}
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading claim" />
+}
+@if (editable() && !loading()) {
+  <form [formGroup]="form" (ngSubmit)="save()" class="detail-grid">
+    <section class="surface form-surface">
+      <div class="surface-toolbar">
+        <div>
+          <h2>Expense details</h2>
+          <p>A little context makes the review easier.</p>
+        </div>
+        <span class="count-pill"
+          >{{ expenses.length }} {{ expenses.length === 1 ? 'expense' : 'expenses' }}</span
+        >
+      </div>
+      <div formArrayName="expenses" class="expense-lines">
+        @for (line of expenses.controls; track line; let i = $index) {
+          <fieldset [formGroupName]="i" class="expense-line">
+            <legend>Expense {{ i + 1 }}</legend>
+            <div class="expense-line-heading">
+              <span>EXPENSE {{ i + 1 }}</span
+              ><button
+                mat-icon-button
+                type="button"
+                [disabled]="expenses.length === 1 || busy()"
+                [attr.aria-label]="'Remove expense ' + (i + 1)"
+                (click)="remove(i)"
+              >
+                <app-icon name="trash" />
+              </button>
+            </div>
+            <div class="form-pair">
+              <mat-form-field appearance="outline"
+                ><mat-label>Category</mat-label
+                ><mat-select formControlName="category">
+                  @for (category of categories; track category[0]) {
+                    <mat-option [value]="category[0]">{{ category[0] }}</mat-option>
+                  }
+                </mat-select></mat-form-field
+              ><mat-form-field appearance="outline"
+                ><mat-label>Amount (₹)</mat-label
+                ><input
+                  matInput
+                  inputmode="decimal"
+                  formControlName="amount"
+                  placeholder="0.00"
+                /><mat-hint
+                  >Limit {{ limits[line.controls.category.value] | money: true }} per line</mat-hint
+                ></mat-form-field
+              >
+            </div>
+            <mat-form-field appearance="outline"
+              ><mat-label>Description</mat-label
+              ><input
+                matInput
+                formControlName="description"
+                placeholder="What was this expense for?"
+                maxlength="500"
+              /><mat-error>Use a description with 2–500 characters.</mat-error></mat-form-field
+            >
+            @if (line.touched && line.errors?.['amount']) {
+              <p class="field-error" role="alert">{{ line.errors?.['amount'] }}</p>
+            }
+          </fieldset>
+        }
+      </div>
+      <div class="surface-bottom">
+        <button mat-stroked-button type="button" [disabled]="busy()" (click)="add()">
+          <app-icon name="plus" />Add expense
+        </button>
+      </div>
+    </section>
+    <aside class="claim-summary surface">
+      <div class="summary-icon"><app-icon name="receipt" /></div>
+      <h2>Claim summary</h2>
+      <p>A quick look before you save.</p>
+      <div class="summary-row">
+        <span>Expense lines</span><strong>{{ expenses.length }}</strong>
+      </div>
+      <div class="summary-total">
+        <span>Total amount</span
+        ><strong data-testid="live-total" aria-live="polite">{{ total() | money: true }}</strong
+        ><small>Indian rupees · INR</small>
+      </div>
+      <div class="approval-note">
+        <app-icon name="review" />
+        <p>
+          {{
+            total() > 2500000
+              ? 'Manager and Finance approval required.'
+              : 'Manager approval required.'
+          }}
+        </p>
+      </div>
+      <button mat-flat-button type="submit" class="full-width" [disabled]="busy()">
+        {{ busy() ? 'Saving…' : id ? 'Save changes' : 'Save draft' }}<app-icon name="arrow" />
+      </button>
+      <p class="field-note">Add receipts and submit from the claim details page.</p>
+      @if (id) {
+        <p class="field-note">
+          Keep expense order unchanged. Claims with attached receipts must retain the same number of
+          expense lines.
+        </p>
+      }
+    </aside>
+  </form>
+}

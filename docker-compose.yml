@@ -1,8 +1,60 @@
-
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: claimdesk
+      POSTGRES_USER: claimdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - claimdesk-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimdesk -d claimdesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   api:
     build: .
-    container_name: claimdesk-api-container
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimdesk:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@db:5432/claimdesk
+      CLAIMDESK_ENV: ${CLAIMDESK_ENV:-development}
+      CLAIMDESK_SECRET_KEY: ${CLAIMDESK_SECRET_KEY:?Set CLAIMDESK_SECRET_KEY in your .env file}
+      CLAIMDESK_ACCESS_TOKEN_EXPIRE_MINUTES: ${CLAIMDESK_ACCESS_TOKEN_EXPIRE_MINUTES:-480}
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  outbox-worker:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimdesk:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}@db:5432/claimdesk
+      CLAIMDESK_ENV: ${CLAIMDESK_ENV:-development}
+      CLAIMDESK_SECRET_KEY: ${CLAIMDESK_SECRET_KEY:?Set CLAIMDESK_SECRET_KEY in your .env file}
+    command: ["python", "-m", "app.services.outbox_worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  claimdesk-postgres:

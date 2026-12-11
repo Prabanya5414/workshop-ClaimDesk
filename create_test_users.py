@@ -1,23 +1,53 @@
+import os
 
-from app.services.auth_service import users_db
+from sqlalchemy import select
+
 from app.core.security import hash_password
+from app.db.models import User
+from app.db.session import SessionLocal
 
 
-def seed_test_users():
-    users_db[100] = {
-        "user_id": 100,
-        "name": "Test Manager",
-        "email": "manager@claimdesk.com",
-        "hashed_password": hash_password("Manager@123"),
-        "role": "MANAGER"
-    }
+def create_test_users() -> None:
+    if os.getenv("CLAIMDESK_ENV", "development").lower() == "production":
+        raise RuntimeError("Demo users must not be created in production")
 
-    users_db[101] = {
-        "user_id": 101,
-        "name": "Test Finance",
-        "email": "finance@claimdesk.com",
-        "hashed_password": hash_password("Finance@123"),
-        "role": "FINANCE"
-    }
+    users = (
+        (
+            os.getenv("CLAIMDESK_MANAGER_EMAIL"),
+            os.getenv("CLAIMDESK_MANAGER_PASSWORD"),
+            "Development Manager",
+            "MANAGER",
+        ),
+        (
+            os.getenv("CLAIMDESK_FINANCE_EMAIL"),
+            os.getenv("CLAIMDESK_FINANCE_PASSWORD"),
+            "Development Finance",
+            "FINANCE",
+        ),
+    )
+    if any(not email or not password for email, password, _, _ in users):
+        raise RuntimeError(
+            "Set manager and finance email/password environment variables"
+        )
 
-    print("Test Manager and Finance users created!")
+    with SessionLocal.begin() as db:
+        for email, password, name, role in users:
+            user = db.scalar(select(User).where(User.email == email))
+            if user is None:
+                db.add(
+                    User(
+                        name=name,
+                        email=email,
+                        hashed_password=hash_password(password),
+                        role=role,
+                        department="General",
+                    )
+                )
+            elif user.role != role:
+                raise RuntimeError(
+                    f"Existing account {email} does not have the {role} role"
+                )
+
+
+if __name__ == "__main__":
+    create_test_users()

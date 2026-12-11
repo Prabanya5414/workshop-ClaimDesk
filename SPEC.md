@@ -89,6 +89,14 @@ Attributes:
 - One Claim contains multiple ExpenseLines.
 - One ExpenseLine can have multiple Receipts.
 - Each Claim belongs to one Employee and is assigned to one Manager.
+
+### 2.8 Persistence and Finance Records
+- PostgreSQL stores users, claims, expense lines, receipts, budgets, payments, notifications, and outbox events.
+- Monetary database columns use `NUMERIC(12,2)`.
+- Receipt content hashes and monthly department budgets have database-level unique constraints.
+- Claims reserve department budget when fully approved; payment moves that reservation to spent funds.
+- Payment records are unique per claim and use a stable idempotency key.
+- Notifications are written with business changes in the same transaction and delivered from an outbox.
 ## 3. Claim Status Workflow
 
 ### 3.1 Available Statuses
@@ -99,6 +107,7 @@ Attributes:
 - MANAGER_REJECTED: Manager has rejected the claim.
 - FINANCE_APPROVED: Finance has approved a claim requiring additional approval.
 - FINANCE_REJECTED: Finance has rejected the claim.
+- RETURNED: A reviewer has requested corrections before approval.
 - APPROVED: All required approvals are completed.
 - PAID: Finance has completed the reimbursement.
 
@@ -117,10 +126,13 @@ Attributes:
 | DRAFT | SUBMITTED | Employee |
 | SUBMITTED | MANAGER_APPROVED | Manager |
 | SUBMITTED | MANAGER_REJECTED | Manager |
+| SUBMITTED | RETURNED | Manager |
 | MANAGER_APPROVED | APPROVED | System (amount <= ₹25,000) |
 | MANAGER_APPROVED | FINANCE_APPROVED | Finance |
 | MANAGER_APPROVED | FINANCE_REJECTED | Finance |
+| MANAGER_APPROVED | RETURNED | Finance |
 | FINANCE_APPROVED | APPROVED | System |
+| RETURNED | SUBMITTED | Employee |
 | APPROVED | PAID | Finance |
 
 ### 3.4 Rejection Rules
@@ -129,6 +141,8 @@ Attributes:
 - Finance can reject a claim with a rejection reason.
 - Rejected claims are final and cannot be edited.
 - Employees cannot resubmit rejected claims.
+- Returned claims may be edited by the employee and resubmitted for review.
+- A reviewer must provide a reason when returning or rejecting a claim.
 - Employees must create a new claim if they want to submit corrected expenses.
 - A new claim receives a new claim ID.
 - Rejected claims must remain available for historical records and auditing.
@@ -187,6 +201,7 @@ The initial configurable expense category limits are:
 - Monetary values must use Decimal instead of float.
 - Expense amounts must be greater than zero.
 - Monetary values must support two decimal places.
+- Expense values with fractional cents are invalid.
 - Negative amounts and zero-value expenses are invalid.
 
 ### 4.5 Finance Approval Threshold
@@ -290,3 +305,10 @@ The system must handle the following exceptional situations.
 - Rejected and paid claims must not be modified.
 - Invalid status transitions must be prevented.
 - Historical claim records must be retained.
+
+### 6.3 Day 3 Database Integrity
+- Receipt hashes must be unique across the database.
+- A monthly budget must be unique per department and cannot be over-reserved.
+- Concurrent approvals must lock the budget row and cannot reserve more than the remaining budget.
+- A claim can have at most one payment; retrying payment must not charge the budget again.
+- Database indexes support employee claim history, submitted-claim review, notifications, and pending outbox work.

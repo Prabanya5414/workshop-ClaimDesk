@@ -1,72 +1,77 @@
-
-from datetime import datetime, timezone
-
-from claims_domain.notifier import send_notification
-
 import asyncio
 import json
+from collections.abc import AsyncIterator
 
-notification_subscribers = {}
-# Temporary notification storage
-notifications_db = []
+from sqlalchemy import select
 
-next_notification_id = 1
+from app.db.models import Notification
+from app.db.session import SessionLocal
 
 
-async def create_notification(recipient: str, message: str, claim_id: int):
-    global next_notification_id
+def get_user_notifications(recipient: str) -> list[dict]:
+    with SessionLocal() as db:
+        notifications = db.scalars(
+            select(Notification)
+            .where(Notification.recipient == recipient)
+            .order_by(Notification.notification_id)
+        ).all()
+        return [
+            {
+                "notification_id": item.notification_id,
+                "recipient": item.recipient,
+                "claim_id": item.claim_id,
+                "message": item.message,
+                "created_at": item.created_at,
+                "is_read": item.is_read,
+            }
+            for item in notifications
+        ]
 
-    await send_notification(recipient, message)
 
-    notification = {
-        "notification_id": next_notification_id,
-        "recipient": recipient,
-        "claim_id": claim_id,
-        "message": message,
-        "created_at": datetime.now(timezone.utc),
-        "is_read": False
-    }
+async def notification_stream(
+    recipient: str,
+    last_event_id: int = 0,
+) -> AsyncIterator[str]:
+    # Flush the connection immediately, even when there are no pending events.
+    # Proxies may otherwise withhold headers until the first keep-alive.
+    yield ": connected\n\n"
+    last_notification_id = last_event_id
+    keepalive_count = 0
 
-    notifications_db.append(notification)
-    next_notification_id += 1
+    while True:
+        with SessionLocal() as db:
+            notifications = db.scalars(
+                select(Notification)
+                .where(
+                    Notification.recipient == recipient,
+                    Notification.notification_id > last_notification_id,
+                )
+                .order_by(Notification.notification_id)
+                .limit(100)
+            ).all()
 
-    # Send the notification to active SSE connections
-    if recipient in notification_subscribers:
-        for queue in notification_subscribers[recipient]:
-            await queue.put(notification)
+            events = [
+                {
+                    "notification_id": item.notification_id,
+                    "claim_id": item.claim_id,
+                    "message": item.message,
+                    "created_at": item.created_at.isoformat(),
+                    "is_read": item.is_read,
+                }
+                for item in notifications
+            ]
 
-    return notification
-
-def get_user_notifications(recipient: str):
-    return [
-        notification
-        for notification in notifications_db
-        if notification["recipient"] == recipient
-    ]
-
-async def notification_stream(recipient: str):
-
-    queue = asyncio.Queue()
-
-    if recipient not in notification_subscribers:
-        notification_subscribers[recipient] = set()
-
-    notification_subscribers[recipient].add(queue)
-
-    try:
-        while True:
-            notification = await queue.get()
-
-            yield f"data: {json.dumps({
-                'notification_id': notification['notification_id'],
-                'claim_id': notification['claim_id'],
-                'message': notification['message'],
-                'created_at': notification['created_at'].isoformat(),
-                'is_read': notification['is_read']
-            })}\n\n"
-
-    finally:
-        notification_subscribers[recipient].discard(queue)
-
-        if not notification_subscribers[recipient]:
-            del notification_subscribers[recipient]
+        if events:
+            for notification in events:
+                last_notification_id = notification["notification_id"]
+                yield (
+                    f"id: {last_notification_id}\n"
+                    f"data: {json.dumps(notification)}\n\n"
+                )
+            keepalive_count = 0
+        else:
+            keepalive_count += 1
+            if keepalive_count >= 15:
+                yield ": keep-alive\n\n"
+                keepalive_count = 0
+            await asyncio.sleep(1)

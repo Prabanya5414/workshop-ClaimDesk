@@ -1,0 +1,136 @@
+<div
+  class="workspace"
+  tabindex="-1"
+  (keydown.escape)="notificationsOpen.set(false); menuOpen.set(false)"
+>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  @if (menuOpen()) {
+    <button
+      class="mobile-scrim"
+      aria-label="Close navigation"
+      (click)="menuOpen.set(false)"
+    ></button>
+  }
+  <aside class="sidebar" [class.is-open]="menuOpen()">
+    <a routerLink="/claims" class="brand"
+      ><span class="brand-mark"><app-icon name="receipt" /></span>ClaimDesk<span class="brand-dot"
+        >.</span
+      ></a
+    >
+    <div class="workspace-label">YOUR WORKSPACE</div>
+    <nav aria-label="Main navigation">
+      <a
+        routerLink="/claims"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        (click)="menuOpen.set(false)"
+        ><app-icon name="grid" />{{ auth.role() === 'EMPLOYEE' ? 'My claims' : 'All claims' }}</a
+      >
+      @if (auth.role() === 'EMPLOYEE') {
+        <a routerLink="/claims/new" routerLinkActive="active" (click)="menuOpen.set(false)"
+          ><app-icon name="plus" />New claim</a
+        >
+      } @else {
+        <a routerLink="/reviews" routerLinkActive="active" (click)="menuOpen.set(false)"
+          ><app-icon name="review" />Approval queue</a
+        >
+      }
+      @if (auth.role() === 'FINANCE') {
+        <a routerLink="/payments" routerLinkActive="active" (click)="menuOpen.set(false)"
+          ><app-icon name="payment" />Payments</a
+        ><a routerLink="/budgets" routerLinkActive="active" (click)="menuOpen.set(false)"
+          ><app-icon name="wallet" />Budgets</a
+        >
+      }
+    </nav>
+    <div class="sidebar-note">
+      <span class="note-icon"><app-icon name="check" /></span
+      ><strong>Every claim, accounted for.</strong>
+      <p>A clear path from expense to reimbursement.</p>
+    </div>
+    <div class="sidebar-profile">
+      <span class="avatar">{{ auth.user()?.name?.charAt(0) }}</span>
+      <div>
+        <strong>{{ auth.user()?.name }}</strong><small>{{ auth.role() | titlecase }}</small>
+      </div>
+      <button mat-icon-button aria-label="Sign out" (click)="auth.signOut()">
+        <app-icon name="logout" />
+      </button>
+    </div>
+  </aside>
+  <div class="workspace-main">
+    <header class="topbar">
+      <button
+        mat-icon-button
+        class="mobile-menu"
+        aria-label="Open navigation"
+        (click)="menuOpen.set(true)"
+      >
+        <app-icon name="menu" /></button
+      ><span class="topbar-title"
+        >Expense workspace <span class="slash">/</span>
+        <strong>{{ auth.user()?.department }}</strong></span
+      >
+      <div class="topbar-actions">
+        <span class="role-pill">{{ auth.role() | titlecase }}</span>
+        <div class="notification-anchor">
+          <button
+            mat-icon-button
+            aria-label="Notifications"
+            [attr.aria-expanded]="notificationsOpen()"
+            (click)="notificationsOpen.set(!notificationsOpen())"
+          >
+            <app-icon name="bell" />
+            @if (notifications.unread()) {
+              <span class="notification-count">{{
+                notifications.unread() > 99 ? '99+' : notifications.unread()
+              }}</span>
+            }
+          </button>
+          @if (notificationsOpen()) {
+            <section class="notification-panel" aria-label="Notifications">
+              <div class="panel-heading">
+                <h2>Notifications</h2>
+                <button
+                  mat-icon-button
+                  aria-label="Close notifications"
+                  (click)="notificationsOpen.set(false)"
+                >
+                  <app-icon name="close" />
+                </button>
+              </div>
+              <p class="stream-state">
+                <span [class.live]="notifications.connected()"></span
+                >{{
+                  notifications.connected()
+                    ? 'Live updates connected'
+                    : 'Connecting to live updates…'
+                }}
+              </p>
+              @if (notifications.error()) {
+                <p class="field-note" role="status">{{ notifications.error() }}</p>
+              }
+              <div class="notification-items">
+                @for (item of notifications.items(); track item.notification_id) {
+                  <a
+                    [routerLink]="['/claims', item.claim_id]"
+                    [class.unread]="!item.is_read"
+                    (click)="notifications.markRead(item); notificationsOpen.set(false)"
+                    ><span>{{ item.message }}</span
+                    ><small>{{ item.created_at | date: 'dd MMM, h:mm a' }}</small></a
+                  >
+                } @empty {
+                  <div class="empty-mini">
+                    You're all caught up.<br /><small>Claim updates will appear here.</small>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      </div>
+    </header>
+    <main id="main-content" class="page-content" tabindex="-1"><router-outlet /></main>
+    <footer class="workspace-footer">ClaimDesk <span>Clarity at every step.</span></footer>
+  </div>
+</div>

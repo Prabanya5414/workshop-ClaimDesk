@@ -1,39 +1,47 @@
-
 import hashlib
 
-from claims_domain.receipts import check_duplicate_receipt
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-# Temporary in-memory receipt storage
-receipts_db = {}
-
-# Store hashes of previously uploaded receipts
-existing_receipt_hashes = set()
+from app.db.models import Receipt
+from claims_domain.exceptions import DuplicateReceiptError
 
 
-def upload_receipt(claim_id: int, filename: str, file_content: bytes):
-
-    # Generate SHA-256 hash from file content
+def upload_receipt(
+    db: Session,
+    expense_id: int,
+    filename: str,
+    file_content: bytes,
+) -> Receipt:
     file_hash = hashlib.sha256(file_content).hexdigest()
-
-    # Check for duplicate receipt
-    check_duplicate_receipt(
-        file_hash,
-        existing_receipt_hashes
+    existing = db.scalar(
+        select(Receipt.receipt_id).where(Receipt.file_hash == file_hash)
     )
+    if existing is not None:
+        raise DuplicateReceiptError(
+            f"Duplicate receipt detected: {file_hash}"
+        )
 
-    # Prepare receipt information
-    receipt = {
-        "filename": filename,
-        "file_hash": file_hash
-    }
-
-    # Store receipt against its claim ID
-    if claim_id not in receipts_db:
-        receipts_db[claim_id] = []
-
-    receipts_db[claim_id].append(receipt)
-
-    # Remember the hash to detect future duplicates
-    existing_receipt_hashes.add(file_hash)
-
+    receipt = Receipt(
+        expense_id=expense_id,
+        file_name=filename,
+        file_hash=file_hash,
+    )
+    db.add(receipt)
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        constraint_name = getattr(
+            getattr(error.orig, "diag", None),
+            "constraint_name",
+            None,
+        )
+        sqlite_unique = "receipts.file_hash" in str(error.orig)
+        if constraint_name == "uq_receipts_file_hash" or sqlite_unique:
+            raise DuplicateReceiptError(
+                f"Duplicate receipt detected: {file_hash}"
+            ) from error
+        raise
     return receipt

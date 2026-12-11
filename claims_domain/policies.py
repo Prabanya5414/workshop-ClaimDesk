@@ -8,11 +8,16 @@ EXPENSE_LIMITS = {
 }
 from claims_domain.exceptions import (
     ExpenseLimitExceededError,
+    InvalidExpenseAmountError,
     UnknownExpenseCategoryError
 )
 
 
 def validate_expense(category: str, amount: Decimal):
+    if amount <= 0 or amount % Decimal("0.01") != 0:
+        raise InvalidExpenseAmountError(
+            "Expense amount must be positive and have at most two decimal places."
+        )
 
     if category not in EXPENSE_LIMITS:
         raise UnknownExpenseCategoryError(

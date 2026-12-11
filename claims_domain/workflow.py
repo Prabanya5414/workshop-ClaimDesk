@@ -1,4 +1,5 @@
 from enum import Enum
+from claims_domain.exceptions import InvalidClaimStatusError
 
 
 class ClaimStatus(str, Enum):
@@ -8,6 +9,7 @@ class ClaimStatus(str, Enum):
     MANAGER_REJECTED = "MANAGER_REJECTED"
     FINANCE_APPROVED = "FINANCE_APPROVED"
     FINANCE_REJECTED = "FINANCE_REJECTED"
+    RETURNED = "RETURNED"
     APPROVED = "APPROVED"
     PAID = "PAID"
 
@@ -24,17 +26,23 @@ VALID_TRANSITIONS = {
 
     ClaimStatus.SUBMITTED: {
         ClaimStatus.MANAGER_APPROVED,
-        ClaimStatus.MANAGER_REJECTED
+        ClaimStatus.MANAGER_REJECTED,
+        ClaimStatus.RETURNED,
     },
 
     ClaimStatus.MANAGER_APPROVED: {
         ClaimStatus.FINANCE_APPROVED,
         ClaimStatus.FINANCE_REJECTED,
-        ClaimStatus.APPROVED
+        ClaimStatus.RETURNED,
+        ClaimStatus.APPROVED,
     },
 
     ClaimStatus.FINANCE_APPROVED: {
         ClaimStatus.APPROVED
+    },
+
+    ClaimStatus.RETURNED: {
+        ClaimStatus.SUBMITTED
     },
 
     ClaimStatus.APPROVED: {
@@ -46,7 +54,7 @@ def validate_transition(current_status, new_status):
     allowed_statuses = VALID_TRANSITIONS.get(current_status, set())
 
     if new_status not in allowed_statuses:
-        raise ValueError(
+        raise InvalidClaimStatusError(
             f"Invalid transition: {current_status.value} "
             f"to {new_status.value}"
         )
@@ -55,17 +63,20 @@ def validate_transition(current_status, new_status):
 
 ROLE_TRANSITIONS = {
     UserRole.EMPLOYEE: {
-        (ClaimStatus.DRAFT, ClaimStatus.SUBMITTED)
+        (ClaimStatus.DRAFT, ClaimStatus.SUBMITTED),
+        (ClaimStatus.RETURNED, ClaimStatus.SUBMITTED),
     },
 
     UserRole.MANAGER: {
         (ClaimStatus.SUBMITTED, ClaimStatus.MANAGER_APPROVED),
-        (ClaimStatus.SUBMITTED, ClaimStatus.MANAGER_REJECTED)
+        (ClaimStatus.SUBMITTED, ClaimStatus.MANAGER_REJECTED),
+        (ClaimStatus.SUBMITTED, ClaimStatus.RETURNED),
     },
 
     UserRole.FINANCE: {
         (ClaimStatus.MANAGER_APPROVED, ClaimStatus.FINANCE_APPROVED),
         (ClaimStatus.MANAGER_APPROVED, ClaimStatus.FINANCE_REJECTED),
+        (ClaimStatus.MANAGER_APPROVED, ClaimStatus.RETURNED),
         (ClaimStatus.APPROVED, ClaimStatus.PAID)
     },
 

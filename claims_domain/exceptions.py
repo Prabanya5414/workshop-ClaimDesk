@@ -11,6 +11,10 @@ class UnknownExpenseCategoryError(ClaimDeskException):
     pass
 
 
+class InvalidExpenseAmountError(ClaimDeskException):
+    pass
+
+
 class DuplicateReceiptError(ClaimDeskException):
     pass
 

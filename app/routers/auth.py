@@ -1,13 +1,18 @@
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
-from app.schemas.auth import UserRegister, UserResponse
-from app.services.auth_service import register_user
-from app.schemas.auth import UserRegister, UserResponse, UserLogin, TokenResponse
-from app.services.auth_service import register_user, authenticate_user
-from app.core.security import create_access_token
-from fastapi import Depends
 from app.core.dependencies import get_current_user
+from app.core.security import create_access_token
+from app.db.session import get_db
+from app.schemas.auth import TokenResponse, UserLogin, UserRegister, UserResponse
+from app.services.auth_service import (
+    InvalidRoleInvitationError,
+    authenticate_user,
+    register_user,
+    user_response_data,
+)
+
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"]
@@ -19,9 +24,18 @@ router = APIRouter(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED
 )
-async def register(user_data: UserRegister):
-
-    user = register_user(user_data)
+async def register(
+    user_data: UserRegister,
+    db: Session = Depends(get_db),
+):
+    try:
+        user = register_user(db, user_data)
+    except InvalidRoleInvitationError as error:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(error),
+        ) from error
 
     if user is None:
         raise HTTPException(
@@ -29,21 +43,20 @@ async def register(user_data: UserRegister):
             detail="Email already registered"
         )
 
-    return UserResponse(
-        user_id=user["user_id"],
-        name=user["name"],
-        email=user["email"],
-        role=user["role"]
-    )
+    return UserResponse(**user_response_data(user))
 
 
 @router.post(
     "/login",
     response_model=TokenResponse
 )
-async def login(user_data: UserLogin):
+async def login(
+    user_data: UserLogin,
+    db: Session = Depends(get_db),
+):
 
     user = authenticate_user(
+        db,
         user_data.email,
         user_data.password
     )
@@ -56,9 +69,9 @@ async def login(user_data: UserLogin):
 
     access_token = create_access_token(
         data={
-            "sub": str(user["user_id"]),
-            "email": user["email"],
-            "role": user["role"]
+            "sub": str(user.user_id),
+            "email": user.email,
+            "role": user.role
         }
     )
 
@@ -74,9 +87,4 @@ async def login(user_data: UserLogin):
 async def get_my_profile(
     current_user: dict = Depends(get_current_user)
 ):
-    return UserResponse(
-        user_id=current_user["user_id"],
-        name=current_user["name"],
-        email=current_user["email"],
-        role=current_user["role"]
-    )
+    return UserResponse(**current_user)

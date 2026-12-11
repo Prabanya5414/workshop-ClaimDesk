@@ -1,0 +1,197 @@
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">
+      {{
+        mode === 'reviews'
+          ? 'REVIEW & APPROVE'
+          : mode === 'payments'
+            ? 'REIMBURSEMENTS'
+            : 'YOUR EXPENSES, ORGANIZED'
+      }}
+    </div>
+    <h1>{{ title }}</h1>
+    <p>{{ subtitle }}</p>
+  </div>
+  @if (auth.role() === 'EMPLOYEE') {
+    <a mat-flat-button routerLink="/claims/new"><app-icon name="plus" />New claim</a>
+  }
+</div>
+<div class="metric-grid">
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Claims loaded</span><strong>{{ store.items().length }}</strong
+      ><small>{{ auth.role() === 'MANAGER' ? 'In your department' : 'In this view' }}</small>
+    </div>
+    <span class="metric-icon blue"><app-icon name="receipt" /></span>
+  </article>
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Awaiting next step</span><strong>{{ pending() }}</strong
+      ><small>In the loaded claims</small>
+    </div>
+    <span class="metric-icon amber"><app-icon name="clock" /></span>
+  </article>
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Total claim value</span
+      ><strong class="money-metric">{{ total() | money: true }}</strong
+      ><small>Across loaded claims</small>
+    </div>
+    <span class="metric-icon green"><app-icon name="wallet" /></span>
+  </article>
+</div>
+@if (store.error()) {
+  <div class="error-banner" role="alert">
+    {{ store.error() }}<button mat-button (click)="load()">Try again</button>
+  </div>
+}
+<section class="surface claims-surface">
+  <div class="surface-toolbar">
+    <div>
+      <h2>
+        {{
+          mode === 'reviews'
+            ? 'Ready for your review'
+            : mode === 'payments'
+              ? 'Payment activity'
+              : 'Claim activity'
+        }}
+      </h2>
+      <p>
+        {{
+          mode === 'reviews'
+            ? 'Open a claim to review its expenses and make a decision.'
+            : 'Track the details without losing the bigger picture.'
+        }}
+      </p>
+    </div>
+    <button
+      mat-icon-button
+      aria-label="Refresh claims"
+      [disabled]="store.loading()"
+      (click)="load()"
+    >
+      <app-icon name="refresh" />
+    </button>
+  </div>
+  <div class="table-controls">
+    <label class="search-box"
+      ><app-icon name="search" /><input
+        aria-label="Search loaded claims"
+        placeholder="Search loaded claims…"
+        [value]="search()"
+        (input)="search.set($any($event.target).value)"
+    /></label>
+    @if (mode !== 'reviews') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-field"
+        ><mat-label>Status</mat-label
+        ><mat-select
+          [value]="selectedStatus()"
+          [disabled]="store.loading()"
+          (selectionChange)="filter($event.value)"
+          ><mat-option value="">All statuses</mat-option>
+          @for (item of labels; track item[0]) {
+            @if (mode !== 'payments' || item[0] === 'APPROVED' || item[0] === 'PAID') {
+              <mat-option [value]="item[0]">{{ item[1] }}</mat-option>
+            }
+          }
+        </mat-select></mat-form-field
+      >
+    }
+  </div>
+  @if (store.loading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Loading claims" />
+  }
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Claim</th>
+          <th scope="col">Created</th>
+          @if (auth.role() !== 'EMPLOYEE') {
+            <th scope="col">Employee</th>
+          }
+          <th scope="col" class="align-right">Amount</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="sr-only">Open claim</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (claim of visible(); track claim.claim_id) {
+          <tr>
+            <td>
+              <a class="claim-cell" [routerLink]="['/claims', claim.claim_id]"
+                ><span class="claim-icon"><app-icon name="receipt" /></span
+                ><span
+                  ><strong>{{ claimNumber(claim.claim_id) }}</strong
+                  ><small
+                    >{{ claim.expenses[0].description }}
+                    @if (claim.expenses.length > 1) {
+                      <span> +{{ claim.expenses.length - 1 }} more</span>
+                    }
+                  </small></span
+                ></a
+              >
+            </td>
+            <td class="muted">{{ claim.created_at | date: 'dd MMM yyyy' }}</td>
+            @if (auth.role() !== 'EMPLOYEE') {
+              <td class="muted">#{{ claim.employee_id }}</td>
+            }
+            <td class="amount align-right">{{ claim.total_amount | money }}</td>
+            <td><app-status [status]="claim.status" /></td>
+            <td>
+              <a
+                mat-icon-button
+                [routerLink]="['/claims', claim.claim_id]"
+                [attr.aria-label]="'Open claim ' + claim.claim_id"
+                ><app-icon name="arrow"
+              /></a>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (!visible().length && !store.loading()) {
+    <div class="empty-state">
+      <span class="empty-icon"><app-icon [name]="mode === 'reviews' ? 'check' : 'receipt'" /></span>
+      <h3>
+        {{
+          search()
+            ? 'No matching claims'
+            : mode === 'reviews'
+              ? 'Your queue is clear'
+              : 'A fresh start'
+        }}
+      </h3>
+      <p>
+        {{
+          search()
+            ? 'Try another search in the loaded claims.'
+            : mode === 'reviews'
+              ? 'Claims awaiting your review will appear here.'
+              : 'Claims will appear here as they move through the process.'
+        }}
+      </p>
+      @if (auth.role() === 'EMPLOYEE' && !search()) {
+        <a mat-stroked-button routerLink="/claims/new">Create your first claim</a>
+      }
+    </div>
+  }
+  <div class="table-footer">
+    <span>{{ visible().length }} of {{ store.items().length }} loaded claims</span>
+    @if (store.hasMore()) {
+      <button mat-button [disabled]="store.loading()" (click)="load(true)">
+        Load more claims<app-icon name="arrow" />
+      </button>
+    } @else {
+      <span>You're up to date</span>
+    }
+  </div>
+</section>
+<div class="quiet-tip">
+  <app-icon name="check" /><span
+    >Every claim follows the same clear process. Claims above ₹25,000 receive an additional Finance
+    review.</span
+  >
+</div>

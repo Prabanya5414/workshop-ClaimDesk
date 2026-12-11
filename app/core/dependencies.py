@@ -1,15 +1,19 @@
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy.orm import Session
 
 from app.core.security import verify_access_token
-from app.services.auth_service import users_db
+from app.db.models import User
+from app.db.session import get_db
+from app.services.auth_service import user_response_data
 
 security = HTTPBearer()
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db),
 ):
     # Extract JWT from Authorization header
     token = credentials.credentials
@@ -28,8 +32,7 @@ def get_current_user(
             detail="Invalid user ID in token"
         )
 
-    # Find user in temporary storage
-    user = users_db.get(user_id)
+    user = db.get(User, user_id)
 
     if user is None:
         raise HTTPException(
@@ -37,7 +40,7 @@ def get_current_user(
             detail="User not found"
         )
 
-    return user
+    return user_response_data(user)
 
 def require_role(*allowed_roles: str):
 

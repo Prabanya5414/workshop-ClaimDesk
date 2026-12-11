@@ -1,0 +1,129 @@
+<div class="page-heading">
+  <div>
+    <div class="eyebrow">PLAN WITH CONFIDENCE</div>
+    <h1>Department budgets</h1>
+    <p>A clear picture of what’s available, reserved, and spent.</p>
+  </div>
+  <button mat-stroked-button [disabled]="loading()" (click)="load()">
+    <app-icon name="refresh" />Refresh
+  </button>
+</div>
+<div class="metric-grid">
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Available</span
+      ><strong class="money-metric">{{ available() | money: true }}</strong
+      ><small>Ready for new approvals</small>
+    </div>
+    <span class="metric-icon green"><app-icon name="wallet" /></span>
+  </article>
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Reserved</span
+      ><strong class="money-metric">{{ reserved() | money: true }}</strong
+      ><small>Approved, awaiting payment</small>
+    </div>
+    <span class="metric-icon amber"><app-icon name="clock" /></span>
+  </article>
+  <article class="metric-card">
+    <div>
+      <span class="metric-label">Spent</span
+      ><strong class="money-metric">{{ spent() | money: true }}</strong
+      ><small>Payments recorded this period</small>
+    </div>
+    <span class="metric-icon blue"><app-icon name="payment" /></span>
+  </article>
+</div>
+@if (error()) {
+  <div class="error-banner" role="alert">{{ error() }}</div>
+}
+@if (success()) {
+  <div class="success-banner" role="status">{{ success() }}</div>
+}
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading budgets" />
+}
+<div class="detail-grid">
+  <section class="surface">
+    <div class="surface-toolbar">
+      <div>
+        <h2>Current month</h2>
+        <p>Budgets use the server's current calendar month.</p>
+      </div>
+      <span class="count-pill">{{ budgets().length }} departments</span>
+    </div>
+    <div class="budget-list">
+      @for (budget of budgets(); track budget.budget_id) {
+        <article class="budget-item">
+          <div class="budget-heading">
+            <div>
+              <h3>{{ budget.department }}</h3>
+              <small>{{ budget.period_start | date: 'MMMM yyyy' }}</small>
+            </div>
+            <button
+              mat-button
+              (click)="edit(budget)"
+              [attr.aria-label]="'Edit ' + budget.department + ' budget'"
+            >
+              Edit budget
+            </button>
+          </div>
+          <div class="budget-numbers">
+            <span
+              ><small>Available</small><strong>{{ remaining(budget) | money: true }}</strong></span
+            ><span
+              ><small>Monthly limit</small><strong>{{ budget.limit_amount | money }}</strong></span
+            >
+          </div>
+          <mat-progress-bar
+            mode="determinate"
+            [value]="usedPercent(budget)"
+            [attr.aria-label]="budget.department + ' budget used'"
+          />
+          <div class="budget-caption">
+            <span
+              >{{ budget.reserved_amount | money }} reserved ·
+              {{ budget.spent_amount | money }} spent</span
+            ><span>{{ usedPercent(budget) }}% committed</span>
+          </div>
+        </article>
+      } @empty {
+        @if (!loading()) {
+          <div class="empty-state">
+            <span class="empty-icon"><app-icon name="wallet" /></span>
+            <h3>Make room for the month ahead</h3>
+            <p>Set a department budget before claims receive final approval.</p>
+          </div>
+        }
+      }
+    </div>
+  </section>
+  <aside class="claim-summary surface">
+    <div class="summary-icon"><app-icon name="wallet" /></div>
+    <h2>Set a monthly budget</h2>
+    <p>Create a budget or update an existing limit.</p>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <mat-form-field appearance="outline"
+        ><mat-label>Department</mat-label
+        ><input
+          matInput
+          id="budget-department"
+          formControlName="department"
+          maxlength="100"
+        /><mat-hint>Match the employee department exactly.</mat-hint
+        ><mat-error>Enter a department.</mat-error></mat-form-field
+      ><mat-form-field appearance="outline"
+        ><mat-label>Monthly limit (₹)</mat-label
+        ><input matInput formControlName="limit" inputmode="decimal" placeholder="0.00" /><mat-error
+          >Use a non-negative amount with up to two decimal places.</mat-error
+        ></mat-form-field
+      ><button mat-flat-button class="full-width" type="submit" [disabled]="busy()">
+        {{ busy() ? 'Saving…' : 'Save budget' }}
+      </button>
+    </form>
+    <p class="field-note">
+      The limit cannot be lower than funds already reserved and spent. Existing claim reservations
+      are preserved.
+    </p>
+  </aside>
+</div>

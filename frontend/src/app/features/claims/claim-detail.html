@@ -1,0 +1,207 @@
+<a class="back-link" routerLink="/claims"><app-icon name="back" />Back to claims</a>
+@if (error()) {
+  <div class="error-banner" role="alert">
+    {{ error() }}<button mat-button (click)="reload.set(reload() + 1)">Reload</button>
+  </div>
+}
+@if (feedback()) {
+  <div class="success-banner" role="status"><app-icon name="check" />{{ feedback() }}</div>
+}
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading claim details" />
+}
+@if (claim(); as item) {
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">CLAIM DETAILS</div>
+      <h1>Claim #{{ item.claim_id }}</h1>
+      <p>
+        Created {{ item.created_at | date: 'dd MMMM yyyy, h:mm a' }} · Employee #{{
+          item.employee_id
+        }}
+      </p>
+    </div>
+    <app-status [status]="item.status" />
+  </div>
+  @if (item.review_reason) {
+    <div class="notice review-note">
+      <app-icon name="review" />
+      <div>
+        <strong>{{ item.status === 'RETURNED' ? 'Changes requested' : 'Review reason' }}</strong>
+        <p>{{ item.review_reason }}</p>
+      </div>
+    </div>
+  }
+  <div class="detail-grid">
+    <div class="detail-main">
+      <section class="surface">
+        <div class="surface-toolbar">
+          <div>
+            <h2>Expense breakdown</h2>
+            <p>
+              {{ item.expenses.length }}
+              {{ item.expenses.length === 1 ? 'expense' : 'expenses' }} in this claim
+            </p>
+          </div>
+          <app-icon name="receipt" />
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Description</th>
+                <th class="align-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (expense of item.expenses; track expense.expense_id) {
+                <tr>
+                  <td>
+                    <span class="category-tag">{{ expense.category }}</span>
+                  </td>
+                  <td>{{ expense.description }}</td>
+                  <td class="align-right amount">{{ expense.amount | money }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">Claim total</td>
+                <td class="align-right amount">{{ item.total_amount | money }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+      @if (editable()) {
+        <section class="surface receipt-surface">
+          <div class="surface-toolbar">
+            <div>
+              <h2>Attach a receipt</h2>
+              <p>Choose the expense this receipt belongs to.</p>
+            </div>
+            <app-icon name="upload" />
+          </div>
+          <div class="surface-body">
+            <mat-form-field appearance="outline" class="full-width"
+              ><mat-label>Receipt expense</mat-label
+              ><mat-select
+                [value]="expenseId()"
+                [disabled]="uploading() || busy()"
+                (selectionChange)="expenseId.set($event.value)"
+              >
+                @for (expense of item.expenses; track expense.expense_id) {
+                  <mat-option [value]="expense.expense_id"
+                    >{{ expense.category }} · {{ expense.description }} ·
+                    {{ expense.amount | money }}</mat-option
+                  >
+                }
+              </mat-select></mat-form-field
+            ><label class="file-picker"
+              ><app-icon name="upload" /><strong>Choose a receipt file</strong
+              ><span>Maximum 10 MiB · Duplicate content is rejected</span
+              ><input
+                type="file"
+                aria-label="Receipt file"
+                [disabled]="uploading() || busy()"
+                (change)="chooseFile($event)"
+            /></label>
+            @if (file(); as selected) {
+              <p class="field-note">Selected: {{ selected.name }}</p>
+            }
+            @if (uploading()) {
+              <mat-progress-bar
+                mode="determinate"
+                [value]="progress()"
+                aria-label="Receipt upload progress"
+              />
+              <p class="field-note" aria-live="polite">Uploading {{ progress() }}%</p>
+            }
+            @if (receiptError()) {
+              <p class="field-error" role="alert">{{ receiptError() }}</p>
+            }
+            @if (receiptMessage()) {
+              <p class="success-text" role="status">{{ receiptMessage() }}</p>
+            }
+            <div class="receipt-actions">
+              <button
+                mat-stroked-button
+                [disabled]="!file() || uploading() || busy()"
+                (click)="upload()"
+              >
+                {{ uploading() ? 'Uploading…' : 'Upload receipt' }}</button><small
+                >Only receipt details are retained. File previews are not available.</small
+              >
+            </div>
+          </div>
+        </section>
+      }
+    </div>
+    <aside class="claim-summary surface">
+      <div class="summary-icon"><app-icon name="wallet" /></div>
+      <h2>Claim overview</h2>
+      <div class="summary-total">
+        <span>Reimbursement amount</span><strong>{{ item.total_amount | money }}</strong
+        ><small>Indian rupees · INR</small>
+      </div>
+      <div class="workflow-steps">
+        <div><span>1</span>Employee submission</div>
+        <div><span>2</span>Manager review</div>
+        @if (needsFinance()) {
+          <div><span>3</span>Finance review</div>
+        }
+        <div>
+          <span>{{ needsFinance() ? '4' : '3' }}</span>Finance records payment
+        </div>
+      </div>
+      <div class="claim-actions">
+        @if (editable()) {
+          <button mat-flat-button [disabled]="busy() || uploading()" (click)="act('submit')">
+            Submit claim<app-icon name="arrow" /></button
+          ><a
+            mat-stroked-button
+            [routerLink]="['/claims', item.claim_id, 'edit']"
+            [disabled]="busy() || uploading()"
+            >Edit expenses</a
+          >
+          @if (item.status === 'DRAFT') {
+            <button
+              mat-button
+              class="danger-text"
+              [disabled]="busy() || uploading()"
+              (click)="act('delete')"
+            >
+              Delete draft
+            </button>
+          }
+        }
+        @if (reviewable()) {
+          <button mat-flat-button [disabled]="busy()" (click)="act('approve')">
+            <app-icon name="check" />Approve claim</button
+          ><button mat-stroked-button [disabled]="busy()" (click)="act('return')">
+            Request changes</button
+          ><button mat-button class="danger-text" [disabled]="busy()" (click)="act('reject')">
+            Reject claim
+          </button>
+        }
+        @if (auth.role() === 'FINANCE' && item.status === 'APPROVED') {
+          <button mat-flat-button [disabled]="busy()" (click)="act('pay')">
+            <app-icon name="payment" />Record payment
+          </button>
+          <p class="field-note">
+            Records reimbursement in ClaimDesk. No bank transfer is initiated.
+          </p>
+        }
+        @if (item.status === 'PAID') {
+          <div class="paid-note"><app-icon name="check" />Payment recorded</div>
+        }
+        @if (item.status.includes('REJECTED')) {
+          <p class="field-note">
+            This claim is closed. A new claim is required for a corrected request.
+          </p>
+        }
+      </div>
+    </aside>
+  </div>
+}
